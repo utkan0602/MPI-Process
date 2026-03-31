@@ -3,145 +3,119 @@
 #include <time.h>
 #include "mpi.h"
 
-#define MOD_P2P 0
-#define MOD_COLLECTIVE 1
+#define P2P_MODE 0
+#define COLLECTIVE_MODE 1
+#define MAX_SCORE 5
+#define NUM_MOVES 3
 
-// Move representations
-const char *moves[] = {"ROCK", "PAPER", "SCISSORS"};
+enum Move { ROCK = 0, PAPER = 1, SCISSORS = 2 };
+const char *move_names[] = {"ROCK", "PAPER", "SCISSORS"};
+
+int determine_winner(int move0, int move1)
+{
+    if (move0 == move1) return 0;
+    if ((move0 == ROCK && move1 == SCISSORS) ||
+        (move0 == PAPER && move1 == ROCK) ||
+        (move0 == SCISSORS && move1 == PAPER))
+        return 1;
+    return -1;
+}
 
 int main(int argc, char *argv[])
 {
     MPI_Init(&argc, &argv);
 
-    const int MAX_SCORE = 100;
     int rank, size;
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &size);
 
-    int game_mode = -1;
-    srand(time(NULL) + rank); // Seed random number generator with unique value per process
+    if (size != 2) {
+        if (rank == 0)
+            printf("Error: This program must be run with exactly 2 processes.\n");
+        MPI_Finalize();
+        return 1;
+    }
 
-    // Only rank 0 prompts and reads user input
-    // Select the game mode. 
-    if (rank == 0)
-    {
-        printf("Select mode: 0 (P2P) or 1 (Collective): ");
+    srand((unsigned int)(time(NULL) + rank * 100));
+
+    int mode = -1;
+
+    if (rank == 0) {
+        printf("## The game starts\n");
+        printf("Select mode: 0 (P2P) or 1 (Collective)\n");
         fflush(stdout);
-        scanf("%d", &game_mode);
-        fflush(stdin);
+
+        if (scanf("%d", &mode) != 1 || (mode != P2P_MODE && mode != COLLECTIVE_MODE)) {
+            printf("Invalid mode selected.\n");
+            mode = -1;
+        }
     }
 
-    // Synchronize all processes before broadcasting
-    MPI_Barrier(MPI_COMM_WORLD);
+    MPI_Bcast(&mode, 1, MPI_INT, 0, MPI_COMM_WORLD);
 
-    // Broadcast game_mode from rank 0 to all other processes
-    MPI_Bcast(&game_mode, 1, MPI_INT, 0, MPI_COMM_WORLD);
-
-    // Now all processes know the game mode and print their rank
-    if (game_mode == MOD_P2P){
-    // 0 : Rock, 1 : Paper, 2 : Scissors
-       int round_number = 0;
-       int process0_score = 0;
-       int process1_score = 0;
-       int process0_move, process1_move;
-         while (process0_score < MAX_SCORE && process1_score < MAX_SCORE && round_number < 1000) // Limit rounds to prevent infinite loop
-         {
-            
-            if(rank == 0){
-                printf("==========================\n");
-                int process1_move_received;
-                process0_move = rand() % 3;
-                MPI_Recv(&process1_move_received, 1, MPI_INT, 1, round_number, MPI_COMM_WORLD, MPI_STATUS_IGNORE); // Receive player 1's move from player 1
-                // printf("Round %d: (Player 0) move: %d, (Player 1) move: %d\n", round_number, process0_move, process1_move_received);
-                
-                // Determine the winner of the round and update scores
-                if (process0_move == process1_move_received) {
-                    printf("Round %d: (Player 0) move: %s, (Player 1) move: %s,****** It's a tie! ****** Scores => [Player 0]: %d, [Player 1]: %d\n", round_number, moves[process0_move], moves[process1_move_received], process0_score, process1_score);
-                } else if ((process0_move == 0 && process1_move_received == 2) || 
-                           (process0_move == 1 && process1_move_received == 0) || 
-                           (process0_move == 2 && process1_move_received == 1)) {
-                    printf("*** PLAYER 0 WIN THE ROUND ***\n");
-                    process0_score++; // Player 0 wins the round
-                    printf("Round %d: (Player 0) move: %s, (Player 1) move: %s, Scores => [Player 0]: %d, [Player 1]: %d\n", round_number, moves[process0_move], moves[process1_move_received], process0_score, process1_score);
-                } else {
-                    printf("*** PLAYER 1 WIN THE ROUND ***\n");
-                    process1_score++; // Player 1 wins the round
-                    printf("Round %d: (Player 0) move: %s, (Player 1) move: %s, Scores => [Player 0]: %d, [Player 1]: %d\n", round_number, moves[process0_move], moves[process1_move_received], process0_score, process1_score);                    
-                }
-            } else if (rank == 1){
-                process1_move = rand() % 3; // Simulate player 1's move (0, 1, or 2)
-                MPI_Send(&process1_move, 1, MPI_INT, 0, round_number, MPI_COMM_WORLD); // Send player 1's move to player 0
-            }
-             round_number++;       
-     
-            }
+    if (mode != P2P_MODE && mode != COLLECTIVE_MODE) {
+        MPI_Finalize();
+        return 0;
     }
-    else if (game_mode == MOD_COLLECTIVE)
-    {
-        // Implement collective game logic here, e.g., using MPI_Reduce to determine the winner based on all players' moves
-        int round_number = 0;
-        int process0_score = 0;
-        int process1_score = 0;
-        int all_moves[2]; // Array to hold moves from all processes
-        
-        while (process0_score < MAX_SCORE && process1_score < MAX_SCORE && round_number < 1000)
-        {
-            int my_move = rand() % 3; // Each process generates its move
-            
-            // Gather all moves to process 0
+
+    if (rank == 0) {
+        printf("Mode: %d\n", mode);
+    }
+
+    int score0 = 0, score1 = 0;
+    int turn = 1;
+
+    while (score0 < MAX_SCORE && score1 < MAX_SCORE) {
+        int move0 = -1, move1 = -1;
+
+        if (mode == P2P_MODE) {
+            if (rank == 0) {
+                move0 = rand() % NUM_MOVES;
+                MPI_Recv(&move1, 1, MPI_INT, 1, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+            } else {
+                move1 = rand() % NUM_MOVES;
+                MPI_Send(&move1, 1, MPI_INT, 0, 0, MPI_COMM_WORLD);
+            }
+        } else {
+            int my_move = rand() % NUM_MOVES;
+            int all_moves[2];
             MPI_Gather(&my_move, 1, MPI_INT, all_moves, 1, MPI_INT, 0, MPI_COMM_WORLD);
-            
-            // Only process 0 acts as referee
-            if(rank == 0)
-            {
-                printf("==========================\n");
-                int process0_move = all_moves[0];
-                int process1_move = all_moves[1];
-                
-                // Determine the winner of the round and update scores
-                if (process0_move == process1_move) {
-                    printf("Round %d: (Player 0) move: %s, (Player 1) move: %s,****** It's a tie! ****** Scores => [Player 0]: %d, [Player 1]: %d\n", round_number, moves[process0_move], moves[process1_move], process0_score, process1_score);
-                } else if ((process0_move == 0 && process1_move == 2) || 
-                           (process0_move == 1 && process1_move == 0) || 
-                           (process0_move == 2 && process1_move == 1)) {
-                    printf("*** PLAYER 0 WIN THE ROUND ***\n");
-                    process0_score++; // Player 0 wins the round
-                    printf("Round %d: (Player 0) move: %s, (Player 1) move: %s, Scores => [Player 0]: %d, [Player 1]: %d\n", round_number, moves[process0_move], moves[process1_move], process0_score, process1_score);
-                } else {
-                    printf("*** PLAYER 1 WIN THE ROUND ***\n");
-                    process1_score++; // Player 1 wins the round
-                    printf("Round %d: (Player 0) move: %s, (Player 1) move: %s, Scores => [Player 0]: %d, [Player 1]: %d\n", round_number, moves[process0_move], moves[process1_move], process0_score, process1_score);
-                }
+
+            if (rank == 0) {
+                move0 = all_moves[0];
+                move1 = all_moves[1];
             }
-            
-            // Broadcast scores to all processes
-            MPI_Bcast(&process0_score, 1, MPI_INT, 0, MPI_COMM_WORLD);
-            MPI_Bcast(&process1_score, 1, MPI_INT, 0, MPI_COMM_WORLD);
-            
-            // Synchronize all processes before next round
-            MPI_Barrier(MPI_COMM_WORLD);
-            
-            round_number++;
         }
-        
-        if(rank == 0)
-        {
-            printf("\n========== FINAL RESULTS ==========\n");
-            if (process0_score == MAX_SCORE)
-            {
-                printf("Player 0 wins the game!\n");
+
+        if (rank == 0) {
+            int winner = determine_winner(move0, move1);
+
+            printf("Turn %d, Process-0: %s, Process-1: %s\n",
+                   turn, move_names[move0], move_names[move1]);
+
+            if (winner == 0) {
+                printf("Draw, replay the round.\n");
+            } else if (winner == 1) {
+                score0++;
+                printf("Process-0 wins, Score: %d - %d\n", score0, score1);
+                turn++;
+            } else {
+                score1++;
+                printf("Process-1 wins, Score: %d - %d\n", score0, score1);
+                turn++;
             }
-            else
-            {
-                printf("Player 1 wins the game!\n");
-            }
-            printf("Final Scores => [Player 0]: %d, [Player 1]: %d\n", process0_score, process1_score);
         }
-    }
-    else
-    {
-        printf("Invalid game mode selected.\n");
+
+        MPI_Bcast(&score0, 1, MPI_INT, 0, MPI_COMM_WORLD);
+        MPI_Bcast(&score1, 1, MPI_INT, 0, MPI_COMM_WORLD);
+        MPI_Bcast(&turn, 1, MPI_INT, 0, MPI_COMM_WORLD);
     }
 
+    if (rank == 0) {
+        printf("Process-%d has won the game with score: %d - %d in %d turns.\n",
+               (score0 == MAX_SCORE ? 0 : 1), score0, score1, turn - 1);
+        printf("## The game ends\n");
+    }
 
     MPI_Finalize();
     return 0;
