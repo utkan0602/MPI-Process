@@ -10,20 +10,19 @@
 
 ## 📖 Table of Contents
 
-  - [About the Project](https://www.google.com/search?q=%23-about-the-project)
-  - [Features](https://www.google.com/search?q=%23-features)
-  - [Project Structure](https://www.google.com/search?q=%23-project-structure)
-  - [Getting Started](https://www.google.com/search?q=%23-getting-started)
-      - [Prerequisites](https://www.google.com/search?q=%23prerequisites)
-      - [Installation](https://www.google.com/search?q=%23installation)
-  - [Compilation & Execution](https://www.google.com/search?q=%23-compilation--execution)
-  - [Communication Modes](https://www.google.com/search?q=%23-communication-modes)
-  - [Game Rules & Logic](https://www.google.com/search?q=%23-game-rules--logic)
-  - [Testing](https://www.google.com/search?q=%23-testing)
-  - [Troubleshooting](https://www.google.com/search?q=%23-troubleshooting)
-  - [Submission Notes](https://www.google.com/search?q=%23-submission-notes)
-  - [Academic Integrity](https://www.google.com/search?q=%23-academic-integrity)
-
+  - [About the Project](#about-the-project)
+  - [Features](#features)
+  - [Project Structure](#project-structure)
+  - [Getting Started](#getting-started)
+      - [Prerequisites](#prerequisites)
+      - [Installation](#installation)
+  - [Compilation & Execution](#compilation--execution)
+  - [Communication Modes](#communication-modes)
+  - [Game Rules & Logic](#game-rules--logic)
+  - [Testing](#testing)
+  - [Troubleshooting](#troubleshooting)
+  - [Submission Notes](#submission-notes)
+  - [Academic Integrity](#academic-integrity)
 -----
 
 ## 🎯 About the Project
